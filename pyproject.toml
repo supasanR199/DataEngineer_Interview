@@ -1,0 +1,12 @@
+[project]
+name = "dataengineer-interview"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "prefect>=3.6.29",
+    "prefect-docker>=0.7.1",
+    "pyodbc>=5.3.0",
+    "sqlalchemy>=2.0.49",
+]

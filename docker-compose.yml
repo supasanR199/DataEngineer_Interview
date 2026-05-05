@@ -1,0 +1,111 @@
+# name: sales-pipeline
+
+version: '3.8'
+
+services:
+
+  # ─── Source DB: SalesDB ───────────────────────────────────────────────────
+  mssql-source:
+    build: ./mssql-source
+    container_name: mssql-source
+    environment:
+      SA_PASSWORD: "DevPassword123!"
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: "Developer"
+    ports:
+      - "1433:1433"
+    volumes:
+      - mssql_source_data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'DevPassword123!' -Q 'SELECT 1' -C -l 5 || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 12
+      start_period: 60s
+
+  # ─── Target DB: AnalyticsDB ───────────────────────────────────────────────
+  mssql-target:
+    build: ./mssql-target
+    container_name: mssql-target
+    environment:
+      SA_PASSWORD: "DevPassword123!"
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: "Developer"
+    ports:
+      - "1434:1433"
+    volumes:
+      - mssql_target_data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'DevPassword123!' -Q 'SELECT 1' -C -l 5 || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 12
+      start_period: 60s
+
+  # ─── Prefect Server (UI + API) ────────────────────────────────────────────
+  prefect-server:
+    image: prefecthq/prefect:3-python3.11
+    container_name: prefect-server
+    command: prefect server start --host 0.0.0.0 --port 4200
+    ports:
+      - "4200:4200"
+    environment:
+      PREFECT_SERVER_API_HOST: "0.0.0.0"
+      PREFECT_API_DATABASE_CONNECTION_URL: "sqlite+aiosqlite:////root/.prefect/prefect.db"
+    volumes:
+      - prefect_data:/root/.prefect
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4200/api/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # ─── Prefect Worker ───────────────────────────────────────────────────────
+  prefect-worker:
+    build: ./prefect
+    container_name: prefect-worker
+    depends_on:
+      prefect-server:
+        condition: service_healthy
+      mssql-source:
+        condition: service_healthy
+      mssql-target:
+        condition: service_healthy
+    environment:
+      PREFECT_API_URL: "http://prefect-server:4200/api"
+      COMPOSE_NETWORK: "sales-pipeline_default"
+      SOURCE_SERVER: "mssql-source"
+      SOURCE_DB: "SalesDB"
+      SOURCE_USER: "sa"
+      SOURCE_PASSWORD: "DevPassword123!"
+      TARGET_SERVER: "mssql-target"
+      TARGET_DB: "AnalyticsDB"
+      TARGET_USER: "sa"
+      TARGET_PASSWORD: "DevPassword123!"
+    volumes:
+      - ./prefect:/app
+      - /var/run/docker.sock:/var/run/docker.sock
+    command: ["/app/worker_start.sh"]
+
+  # ─── Data Simulator (one-shot, exits after done) ──────────────────────────
+  data-simulator:
+    build: ./simulator
+    container_name: data-simulator
+    depends_on:
+      mssql-source:
+        condition: service_healthy
+    environment:
+      SOURCE_SERVER: "mssql-source"
+      SOURCE_DB: "SalesDB"
+      SOURCE_USER: "sa"
+      SOURCE_PASSWORD: "DevPassword123!"
+      ORDERS_PER_DAY: "2000"
+      DAYS_TO_GENERATE: "7"
+    command: ["python", "simulate_data.py"]
+    restart: "no"
+
+volumes:
+  mssql_source_data:
+  mssql_target_data:
+  prefect_data:
