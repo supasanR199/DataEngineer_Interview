@@ -2,10 +2,6 @@
 
 ## Prefect + MSSQL: Daily Sales Data Pipeline
 
-**ระยะเวลา:** 50 นาที (Design 15 + Code 25 + Discussion 10)
-
----
-
 ## Background
 
 บริษัท e-commerce ต้องการสร้าง data pipeline เพื่อดึงข้อมูลยอดขายรายวันจาก operational database (MSSQL) ไปยัง analytics database (MSSQL อีกตัว) สำหรับใช้ทำ business reporting และ analytics
@@ -64,7 +60,7 @@ UnitPrice       DECIMAL(18,2)
 
 ---
 
-## ส่วนที่ 1: Design (15 นาที)
+## ส่วนที่ 1: Design 
 
 เขียนหรือวาดอธิบายในประเด็นต่อไปนี้:
 
@@ -73,7 +69,6 @@ UnitPrice       DECIMAL(18,2)
 ออกแบบ target schema ใน `AnalyticsDB` พร้อมเหตุผล
 - จะใช้ dimension/fact (star schema) หรือแบบอื่น?
 - ทำไมเลือกแบบนั้น?
-- ต้องมี surrogate keys ไหม? SCD แบบไหน?
 
 ### 1.2 Pipeline Flow
 
@@ -88,25 +83,23 @@ UnitPrice       DECIMAL(18,2)
 
 ---
 
-## ส่วนที่ 2: Code (25 นาที)
+## ส่วนที่ 2: Code 
 
 เขียน Prefect flow จริงตาม design ข้างบน
 
 ### ข้อกำหนด
 
-- ระบุชัดเจนว่าใช้ **Prefect v2 หรือ v3**
+- **Prefect v3**
 - ใช้ `pyodbc` หรือ `sqlalchemy` connect MSSQL (mock connection ได้ ไม่ต้องรันจริง)
 - ต้องมีอย่างน้อย:
   - **Task แยก** สำหรับ extract / validate / load
-  - **กลยุทธ์ idempotent load** (MERGE? DELETE+INSERT? อธิบาย trade-off)
   - **Retry policy + timeout**
   - **Error handling** ที่สมเหตุสมผล
 
 ---
 
-## ส่วนที่ 3: Discussion (10 นาที)
+## ส่วนที่ 3: Discussion
 
-ตอบคำถามต่อไปนี้แบบปากเปล่า (หรือเขียนสั้นๆ):
 
 ### 3.1 Performance Debugging
 
@@ -116,28 +109,9 @@ UnitPrice       DECIMAL(18,2)
 
 ถ้าต้องเพิ่ม pipeline อีก 50 ตัวคล้ายๆ กัน (ตารางอื่น) จะ scale Prefect deployment ยังไงให้ maintain ง่าย?
 
-### 3.3 MERGE Trade-offs
-
-ทำไมเลือก MERGE (หรือไม่เลือก)? ใน MSSQL การใช้ MERGE มีข้อควรระวังอะไรบ้าง?
-
-### 3.4 Real-Time Architecture
+### 3.3 Real-Time Architecture
 
 ถ้า business ขอข้อมูล near real-time (lag < 5 นาที) แทน daily batch จะเปลี่ยน architecture ยังไง? Prefect ยังเหมาะอยู่มั้ย?
-
----
-
-## เกณฑ์การให้คะแนน
-
-| หัวข้อ | คะแนน | สิ่งที่มองหา |
-|---|---|---|
-| **Schema design** | 15 | เข้าใจ star schema, surrogate keys, SCD; หรือถ้าใช้แบบอื่นต้องมีเหตุผลที่ดี |
-| **Incremental & late updates** | 20 | ใช้ `UpdatedAt` watermark, จัดการ overlap window, ไม่ใช่แค่ filter `OrderDate` |
-| **Idempotency** | 15 | MERGE/UPSERT ที่ถูกต้อง หรือ staging + swap; เข้าใจว่าทำไม INSERT เฉยๆ ไม่ปลอดภัย |
-| **Prefect best practices** | 15 | task vs flow แยกถูก, retries, timeouts, logging, parameterization |
-| **Data quality** | 10 | row count, null check, referential integrity, duplicate check — ไม่ใช่แค่ check ว่ามีข้อมูลมั้ย |
-| **Error handling & alerting** | 10 | distinguish source down vs data issue, ใช้ Prefect notification/state hooks |
-| **Discussion answers** | 15 | คิดเชิง trade-off ได้ ไม่ใช่ตอบสูตรสำเร็จ |
-| **รวม** | **100** | |
 
 ---
 
